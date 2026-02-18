@@ -1,0 +1,11 @@
+# Synthetic dataset outputs
+generated_data*/
+bench_*/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Local temporary files from interactive runs
+tmp_*.py
+6).sum()))

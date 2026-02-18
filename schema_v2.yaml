@@ -1,0 +1,875 @@
+schema_name: bladder_dysfunction_synthetic_dataset
+schema_version: "2.0.0"
+last_updated_utc: "2026-02-18T00:00:00Z"
+description: >
+  Event-first relational schema for synthetic bladder dysfunction data generation.
+  Designed for realistic simulation of patient profiles, assessments, sensor time-series,
+  voiding/leakage events, and recommendation decisions.
+
+global_conventions:
+  id_policy:
+    patient_id: integer in [1, 1000000]
+    assessment_id: "A-{patient_id}-{yyyymmddhhmmss}-{seq}"
+    event_id: "E-{patient_id}-{yyyymmddhhmmss}-{seq}"
+    snapshot_id: "S-{patient_id}-{yyyymmddhhmmss}-{seq}"
+    recommendation_id: "R-{patient_id}-{yyyymmddhhmmss}-{seq}"
+  timestamp_policy:
+    timezone_column_required: true
+    format: "ISO-8601 datetime"
+    default_timezone: "UTC"
+  boolean_policy:
+    storage: "0/1"
+    missing_allowed: true
+  missingness_policy:
+    is_imputed_column: true
+    missing_reason_column: true
+  split_policy:
+    split_values: [train, val, test]
+    split_unit: patient_id
+
+tables:
+  - table_name: patient_profile
+    grain: "one row per patient"
+    primary_key: [patient_id]
+    foreign_keys: []
+    columns:
+      - name: patient_id
+        type: integer
+        nullable: false
+        constraints: ">=1"
+        description: Unique patient identifier.
+      - name: cohort_split
+        type: categorical
+        nullable: false
+        allowed_values: [train, val, test]
+        description: Fixed split assignment for model evaluation.
+      - name: profile_created_ts
+        type: datetime
+        nullable: false
+        description: Generation timestamp for profile record.
+      - name: timezone
+        type: string
+        nullable: false
+        description: Patient-local timezone used for daily boundaries.
+      - name: baseline_age_years
+        type: integer
+        nullable: false
+        constraints: "18..90"
+        description: Age at baseline.
+      - name: sex
+        type: categorical
+        nullable: false
+        allowed_values: [male, female, other]
+        description: Biological sex field from source schema.
+      - name: menopausal_state
+        type: categorical
+        nullable: false
+        allowed_values: [pre, post, n_a]
+        description: Menopausal state. Must be n_a when sex != female.
+      - name: height_m
+        type: float
+        nullable: false
+        constraints: "1.35..2.20"
+        description: Height in meters.
+      - name: weight_kg
+        type: float
+        nullable: false
+        constraints: "35..220"
+        description: Weight in kilograms.
+      - name: bmi
+        type: float
+        nullable: false
+        constraints: "15..50"
+        description: Derived BMI = weight_kg / (height_m^2).
+      - name: diagnosed_oab
+        type: boolean
+        nullable: true
+        description: Clinical OAB diagnosis.
+      - name: oab_type_diagnosis
+        type: categorical
+        nullable: true
+        allowed_values: [oab_dry, oab_wet, mixed, nocturia_dominant, unclear]
+        description: OAB phenotype label.
+      - name: cause_of_oab
+        type: categorical
+        nullable: true
+        allowed_values: [idiopathic, neurogenic, metabolic, medication_related, pelvic_floor_related, mixed, unknown]
+        description: Derived cause category.
+      - name: symptom_onset_date
+        type: date
+        nullable: true
+        description: Approximate symptom onset date.
+      - name: diagnosis_date
+        type: date
+        nullable: true
+        description: OAB diagnosis date.
+      - name: max_bladder_capacity_ml
+        type: integer
+        nullable: false
+        constraints: "150..900"
+        description: Maximum physiological bladder capacity for simulation.
+      - name: pelvic_surgery
+        type: boolean
+        nullable: true
+        description: History of pelvic surgery.
+      - name: postpartum
+        type: boolean
+        nullable: true
+        description: History of postpartum state.
+      - name: genital_prolapse
+        type: boolean
+        nullable: true
+        description: Presence of genital prolapse.
+      - name: diabetes
+        type: boolean
+        nullable: true
+        description: Diabetes comorbidity.
+      - name: sleep_apnea
+        type: boolean
+        nullable: true
+        description: Sleep apnea comorbidity.
+      - name: gastrointestinal_disorder
+        type: boolean
+        nullable: true
+        description: Gastrointestinal disorder comorbidity.
+      - name: neuro_disorder
+        type: boolean
+        nullable: true
+        description: Neurological disorder comorbidity.
+      - name: incontinence_diagnosed
+        type: boolean
+        nullable: true
+        description: Incontinence diagnosis.
+      - name: mobility_limit
+        type: boolean
+        nullable: true
+        description: Mobility limitation.
+      - name: autonomic_dysfunction
+        type: boolean
+        nullable: true
+        description: Autonomic nervous dysfunction.
+      - name: cbt_experience
+        type: boolean
+        nullable: true
+        description: Prior cognitive behavioral therapy exposure.
+      - name: smoking_status
+        type: categorical
+        nullable: true
+        allowed_values: [never, former, current]
+        description: Smoking behavior.
+      - name: artificial_sweetener_use
+        type: boolean
+        nullable: true
+        description: Artificial sweetener usage flag.
+      - name: baseline_liters_per_day
+        type: float
+        nullable: true
+        constraints: "0..6"
+        description: Baseline daily fluid intake in liters.
+      - name: baseline_daily_caffeine_mg
+        type: float
+        nullable: true
+        constraints: "0..800"
+        description: Baseline caffeine intake in mg/day.
+      - name: baseline_alcohol_frequency
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2, 3, 4]
+        description: 0=never, 1=rarely, 2=monthly, 3=weekly, 4=daily.
+      - name: baseline_physical_activity_level
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2]
+        description: 0=low, 1=moderate, 2=high.
+
+  - table_name: clinical_assessment
+    grain: "one row per patient assessment"
+    primary_key: [assessment_id]
+    foreign_keys:
+      - "patient_id -> patient_profile.patient_id"
+    unique_constraints:
+      - [patient_id, assessment_ts]
+    columns:
+      - name: assessment_id
+        type: string
+        nullable: false
+        description: Unique assessment identifier.
+      - name: patient_id
+        type: integer
+        nullable: false
+        description: Patient reference.
+      - name: assessment_ts
+        type: datetime
+        nullable: false
+        description: Assessment timestamp.
+      - name: timezone
+        type: string
+        nullable: false
+        description: Assessment-local timezone.
+      - name: symptom_duration_mth
+        type: integer
+        nullable: true
+        constraints: "0..240"
+        description: Symptom duration in months.
+      - name: oab_severity_score
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        description: Composite severity score.
+      - name: trigger_stress
+        type: boolean
+        nullable: true
+        description: Trigger flag.
+      - name: trigger_cold_weather
+        type: boolean
+        nullable: true
+        description: Trigger flag.
+      - name: trigger_physical_exertion
+        type: boolean
+        nullable: true
+        description: Trigger flag.
+      - name: trigger_running_water
+        type: boolean
+        nullable: true
+        description: Trigger flag.
+      - name: trigger_laughing
+        type: boolean
+        nullable: true
+        description: Trigger flag.
+      - name: trigger_long_no_break
+        type: boolean
+        nullable: true
+        description: Trigger flag.
+      - name: trigger_limit_restroom_access
+        type: boolean
+        nullable: true
+        description: Trigger flag.
+      - name: trigger_high_water_intake
+        type: boolean
+        nullable: true
+        description: Trigger flag.
+      - name: trigger_caffeine
+        type: boolean
+        nullable: true
+        description: Trigger flag.
+      - name: trigger_alcohol
+        type: boolean
+        nullable: true
+        description: Trigger flag.
+      - name: trigger_spicy_food
+        type: boolean
+        nullable: true
+        description: Trigger flag.
+      - name: trigger_dehydration
+        type: boolean
+        nullable: true
+        description: Trigger flag.
+      - name: trigger_supplements
+        type: boolean
+        nullable: true
+        description: Trigger flag.
+      - name: trigger_acidic_food
+        type: boolean
+        nullable: true
+        description: Trigger flag.
+      - name: impact_work_school
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2, 3, 4, 5]
+        description: Functional impact score.
+      - name: impact_social_life
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2, 3, 4, 5]
+        description: Functional impact score.
+      - name: impact_sleep
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2, 3, 4, 5]
+        description: Functional impact score.
+      - name: impact_exercise
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2, 3, 4, 5]
+        description: Functional impact score.
+      - name: impact_travel
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2, 3, 4, 5]
+        description: Functional impact score.
+      - name: impact_emotional_wellbeing
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2, 3, 4, 5]
+        description: Emotional impact score.
+      - name: perceived_effectiveness
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2, 3]
+        description: 0=not_effective, 1=slightly, 2=moderate, 3=effective.
+      - name: scheduled_voiding
+        type: boolean
+        nullable: true
+        description: Intervention flag.
+      - name: fluid_restriction
+        type: boolean
+        nullable: true
+        description: Intervention flag.
+      - name: medication_use
+        type: boolean
+        nullable: true
+        description: Intervention flag.
+      - name: incontinence_products
+        type: boolean
+        nullable: true
+        description: Intervention flag.
+      - name: pelvic_floor_training
+        type: boolean
+        nullable: true
+        description: Intervention flag.
+      - name: bladder_diary_use
+        type: boolean
+        nullable: true
+        description: Intervention flag.
+      - name: caregiver_support
+        type: boolean
+        nullable: true
+        description: Intervention flag.
+      - name: daily_caffeine_intake_mg
+        type: float
+        nullable: true
+        constraints: "0..800"
+        description: Caffeine intake at assessment period.
+      - name: alcohol_frequency
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2, 3, 4]
+        description: 0=never, 1=rarely, 2=monthly, 3=weekly, 4=daily.
+      - name: liters_per_day
+        type: float
+        nullable: true
+        constraints: "0..6"
+        description: Fluid intake at assessment period.
+      - name: physical_activity_level
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2]
+        description: 0=low, 1=moderate, 2=high.
+      - name: perceived_stress_level
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2, 3, 4, 5]
+        description: Stress score.
+      - name: anxiety_level
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2, 3, 4, 5]
+        description: Anxiety score.
+      - name: depression_score
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2, 3, 4, 5]
+        description: Depression score.
+      - name: embarrassment_score
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        description: Embarrassment score.
+      - name: medication_name
+        type: string
+        nullable: true
+        description: Optional active medication name.
+      - name: medication_dose
+        type: string
+        nullable: true
+        description: Optional dose text.
+      - name: medication_start_date
+        type: date
+        nullable: true
+        description: Optional medication start date.
+      - name: medication_stop_date
+        type: date
+        nullable: true
+        description: Optional medication stop date.
+      - name: medication_adherence_pct
+        type: float
+        nullable: true
+        constraints: "0..100"
+        description: Estimated adherence percentage.
+
+  - table_name: bladder_event
+    grain: "one row per simulated event"
+    primary_key: [event_id]
+    foreign_keys:
+      - "patient_id -> patient_profile.patient_id"
+      - "assessment_id -> clinical_assessment.assessment_id"
+    columns:
+      - name: event_id
+        type: string
+        nullable: false
+        description: Unique event identifier.
+      - name: patient_id
+        type: integer
+        nullable: false
+        description: Patient reference.
+      - name: assessment_id
+        type: string
+        nullable: true
+        description: Optional nearest assessment reference.
+      - name: event_ts
+        type: datetime
+        nullable: false
+        description: Event timestamp.
+      - name: timezone
+        type: string
+        nullable: false
+        description: Event-local timezone.
+      - name: event_type
+        type: categorical
+        nullable: false
+        allowed_values: [void, leak, urgency_press, recommendation]
+        description: Event class.
+      - name: urgency_level
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2]
+        description: 0=slight, 1=urgent, 2=maximum.
+      - name: pre_event_bladder_volume_ml
+        type: float
+        nullable: true
+        constraints: "0..2000"
+        description: Simulated bladder volume before event.
+      - name: post_event_bladder_volume_ml
+        type: float
+        nullable: true
+        constraints: "0..2000"
+        description: Simulated bladder volume after event.
+      - name: voided_volume_ml
+        type: float
+        nullable: true
+        constraints: "0..1200"
+        description: Voided amount for void events.
+      - name: leak_estimated_volume_ml
+        type: float
+        nullable: true
+        constraints: "0..500"
+        description: Estimated leakage amount for leak events.
+      - name: time_without_toilet_min
+        type: integer
+        nullable: true
+        constraints: "0..1440"
+        description: Minutes since last known toilet access.
+      - name: context_location
+        type: categorical
+        nullable: true
+        allowed_values: [home, work_school, commute, public_space, sleeping, unknown]
+        description: Context for behavior generation.
+      - name: toilet_access_level
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2]
+        description: 0=easy, 1=limited, 2=unavailable.
+      - name: trigger_source
+        type: categorical
+        nullable: true
+        allowed_values: [none, stress, cold_weather, exertion, running_water, laughing, no_break, limited_access, high_water_intake, caffeine, alcohol, spicy_food, dehydration, supplements, acidic_food]
+        description: Dominant trigger at event time.
+      - name: source
+        type: categorical
+        nullable: false
+        allowed_values: [sensor_generated, diary_reported, ml_generated]
+        description: Event origin.
+      - name: confidence_score
+        type: float
+        nullable: true
+        constraints: "0..1"
+        description: Confidence in event quality.
+      - name: is_imputed
+        type: boolean
+        nullable: false
+        description: Flag for imputed event fields.
+      - name: missing_reason
+        type: categorical
+        nullable: true
+        allowed_values: [none, device_off, out_of_range, sync_failed, self_report_missing, unknown]
+        description: Missingness reason.
+
+  - table_name: sensor_snapshot
+    grain: "one row per sensor sample"
+    primary_key: [snapshot_id]
+    foreign_keys:
+      - "patient_id -> patient_profile.patient_id"
+      - "event_id -> bladder_event.event_id"
+    unique_constraints:
+      - [patient_id, snapshot_ts, sensor_type]
+    columns:
+      - name: snapshot_id
+        type: string
+        nullable: false
+        description: Unique snapshot identifier.
+      - name: patient_id
+        type: integer
+        nullable: false
+        description: Patient reference.
+      - name: event_id
+        type: string
+        nullable: true
+        description: Optional linked event.
+      - name: snapshot_ts
+        type: datetime
+        nullable: false
+        description: Sensor timestamp.
+      - name: timezone
+        type: string
+        nullable: false
+        description: Snapshot-local timezone.
+      - name: sensor_type
+        type: categorical
+        nullable: false
+        allowed_values: [volume_sensor, frequency_sensor, urgency_button]
+        description: Sensor stream identifier.
+      - name: current_bladder_volume_ml
+        type: float
+        nullable: true
+        constraints: "0..2000"
+        description: Current bladder volume estimate.
+      - name: percentage_bladder_volume
+        type: float
+        nullable: true
+        constraints: "0..100"
+        description: Current fullness in percent.
+      - name: counter_urination
+        type: integer
+        nullable: true
+        constraints: "0..200"
+        description: Running urination counter.
+      - name: urgency_button_level
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2]
+        description: 0=slight, 1=urgent, 2=maximum.
+      - name: sample_interval_sec
+        type: integer
+        nullable: false
+        constraints: ">=1"
+        description: Intended sample interval.
+      - name: signal_quality_score
+        type: float
+        nullable: true
+        constraints: "0..1"
+        description: Data quality indicator.
+      - name: calibration_status
+        type: categorical
+        nullable: true
+        allowed_values: [valid, stale, failed]
+        description: Calibration state.
+      - name: battery_level_pct
+        type: float
+        nullable: true
+        constraints: "0..100"
+        description: Device battery level.
+      - name: device_id
+        type: string
+        nullable: true
+        description: Sensor device identifier.
+      - name: firmware_version
+        type: string
+        nullable: true
+        description: Device firmware version.
+      - name: is_imputed
+        type: boolean
+        nullable: false
+        description: Snapshot imputation flag.
+      - name: missing_reason
+        type: categorical
+        nullable: true
+        allowed_values: [none, device_off, out_of_range, sync_failed, packet_loss, unknown]
+        description: Missingness reason.
+
+  - table_name: daily_summary
+    grain: "one row per patient per day"
+    primary_key: [patient_id, date]
+    foreign_keys:
+      - "patient_id -> patient_profile.patient_id"
+    columns:
+      - name: patient_id
+        type: integer
+        nullable: false
+        description: Patient reference.
+      - name: date
+        type: date
+        nullable: false
+        description: Local calendar date.
+      - name: timezone
+        type: string
+        nullable: false
+        description: Date-local timezone.
+      - name: daily_urin_cnt
+        type: integer
+        nullable: true
+        constraints: "0..20"
+        description: Total daytime+night urination count.
+      - name: night_urin_cnt
+        type: integer
+        nullable: true
+        constraints: "0..10"
+        description: Night urination count.
+      - name: urin_leakage_freq
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2, 3]
+        description: 0=never, 1=occasionally, 2=often, 3=daily.
+      - name: urgency_freq
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2, 3, 4]
+        description: 0=never, 1=rarely, 2=sometimes, 3=often, 4=daily.
+      - name: freq_daytime
+        type: categorical
+        nullable: true
+        allowed_values: [morning, afternoon, evening, night]
+        description: Most frequent daytime window for urination.
+      - name: liters_per_day
+        type: float
+        nullable: true
+        constraints: "0..6"
+        description: Fluid intake for date.
+      - name: voided_volume_total_ml
+        type: float
+        nullable: true
+        constraints: "0..10000"
+        description: Total voided volume for date.
+      - name: leak_events_cnt
+        type: integer
+        nullable: true
+        constraints: "0..200"
+        description: Number of leak events.
+      - name: avg_urgency_level
+        type: float
+        nullable: true
+        constraints: "0..2"
+        description: Mean urgency level from event stream.
+      - name: max_urgency_level
+        type: ordinal
+        nullable: true
+        allowed_values: [0, 1, 2]
+        description: Maximum urgency level observed.
+      - name: sleep_start_ts
+        type: datetime
+        nullable: true
+        description: Sleep start timestamp.
+      - name: sleep_end_ts
+        type: datetime
+        nullable: true
+        description: Sleep end timestamp.
+      - name: longest_time_without_toilet_min
+        type: integer
+        nullable: true
+        constraints: "0..1440"
+        description: Max interval without toilet access.
+      - name: snapshot_count
+        type: integer
+        nullable: true
+        constraints: ">=0"
+        description: Number of snapshots contributing to summary.
+      - name: event_count
+        type: integer
+        nullable: true
+        constraints: ">=0"
+        description: Number of events contributing to summary.
+      - name: data_completeness_pct
+        type: float
+        nullable: true
+        constraints: "0..100"
+        description: Percent of expected snapshots received.
+
+  - table_name: recommendation_log
+    grain: "one row per recommendation"
+    primary_key: [recommendation_id]
+    foreign_keys:
+      - "patient_id -> patient_profile.patient_id"
+      - "event_id -> bladder_event.event_id"
+      - "assessment_id -> clinical_assessment.assessment_id"
+    columns:
+      - name: recommendation_id
+        type: string
+        nullable: false
+        description: Unique recommendation identifier.
+      - name: patient_id
+        type: integer
+        nullable: false
+        description: Patient reference.
+      - name: rec_ts
+        type: datetime
+        nullable: false
+        description: Recommendation timestamp.
+      - name: timezone
+        type: string
+        nullable: false
+        description: Recommendation-local timezone.
+      - name: event_id
+        type: string
+        nullable: true
+        description: Triggering event reference.
+      - name: assessment_id
+        type: string
+        nullable: true
+        description: Triggering assessment reference.
+      - name: generated_recommendation
+        type: categorical
+        nullable: false
+        allowed_values: [void_now, schedule_voiding, reduce_caffeine, hydrate_small_sips, pelvic_floor_exercise, seek_clinical_followup, no_action]
+        description: Action recommendation.
+      - name: reason_code
+        type: categorical
+        nullable: false
+        allowed_values: [high_fullness, repeated_urgency, recurrent_leak, nocturia_pattern, trigger_exposure, adherence_gap, low_data_quality]
+        description: Main reason for recommendation.
+      - name: model_name
+        type: string
+        nullable: false
+        description: Recommendation system identifier.
+      - name: model_version
+        type: string
+        nullable: false
+        description: Recommendation model version.
+      - name: policy_version
+        type: string
+        nullable: false
+        description: Rule/policy package version.
+      - name: confidence_score
+        type: float
+        nullable: true
+        constraints: "0..1"
+        description: Confidence score for recommendation.
+      - name: accepted_flag
+        type: boolean
+        nullable: true
+        description: User accepted recommendation.
+      - name: action_taken
+        type: categorical
+        nullable: true
+        allowed_values: [none, voided, delayed, ignored, partial]
+        description: Observed action after recommendation.
+      - name: action_ts
+        type: datetime
+        nullable: true
+        description: Time of observed action.
+      - name: outcome_improved_24h
+        type: boolean
+        nullable: true
+        description: Binary short-horizon outcome label.
+      - name: outcome_improved_7d
+        type: boolean
+        nullable: true
+        description: Binary 7-day outcome label.
+
+  - table_name: dataset_manifest
+    grain: "one row per generated dataset version"
+    primary_key: [dataset_version]
+    foreign_keys: []
+    columns:
+      - name: dataset_version
+        type: string
+        nullable: false
+        description: Unique dataset release tag.
+      - name: schema_version
+        type: string
+        nullable: false
+        description: Applied schema version.
+      - name: generator_version
+        type: string
+        nullable: false
+        description: Synthetic generator code version.
+      - name: generation_ts
+        type: datetime
+        nullable: false
+        description: Dataset generation timestamp.
+      - name: random_seed
+        type: integer
+        nullable: false
+        description: Seed used for reproducibility.
+      - name: scenario_id
+        type: string
+        nullable: false
+        description: Scenario config identifier.
+      - name: scenario_description
+        type: string
+        nullable: true
+        description: Human-readable scenario notes.
+      - name: patient_count
+        type: integer
+        nullable: false
+        constraints: ">=1"
+        description: Number of generated patients.
+      - name: start_date
+        type: date
+        nullable: false
+        description: First simulated date.
+      - name: end_date
+        type: date
+        nullable: false
+        description: Last simulated date.
+      - name: train_ratio
+        type: float
+        nullable: false
+        constraints: "0..1"
+        description: Fraction assigned to train split.
+      - name: val_ratio
+        type: float
+        nullable: false
+        constraints: "0..1"
+        description: Fraction assigned to validation split.
+      - name: test_ratio
+        type: float
+        nullable: false
+        constraints: "0..1"
+        description: Fraction assigned to test split.
+      - name: qa_status
+        type: categorical
+        nullable: false
+        allowed_values: [passed, failed, warning]
+        description: Dataset QA result.
+      - name: qa_report_path
+        type: string
+        nullable: true
+        description: Path to QA report artifact.
+      - name: generated_by
+        type: string
+        nullable: false
+        description: Generator operator or service.
+
+validation_rules:
+  - id: VR001
+    rule: "bmi == round(weight_kg / (height_m * height_m), 2) within tolerance 0.1"
+  - id: VR002
+    rule: "if sex != female then menopausal_state == n_a and postpartum is null or 0"
+  - id: VR003
+    rule: "0 <= percentage_bladder_volume <= 100"
+  - id: VR004
+    rule: "night_urin_cnt <= daily_urin_cnt"
+  - id: VR005
+    rule: "event_ts and snapshot_ts must be monotonic within each patient stream"
+  - id: VR006
+    rule: "for void events: post_event_bladder_volume_ml <= pre_event_bladder_volume_ml"
+  - id: VR007
+    rule: "for leak events: leak_estimated_volume_ml > 0"
+  - id: VR008
+    rule: "daily_summary.snapshot_count should be consistent with sensor_snapshot rows per date"
+  - id: VR009
+    rule: "dataset_manifest train_ratio + val_ratio + test_ratio == 1.0"
+  - id: VR010
+    rule: "PK uniqueness and FK integrity must pass for all tables"
+
+compatibility_notes_from_v1:
+  renamed_fields:
+    - "BMI -> bmi"
+    - "deperession_score -> depression_score"
+    - "embarassement_score -> embarrassment_score"
+    - "trigger_spricy_food -> trigger_spicy_food"
+    - "timestamp_sensors -> snapshot_ts"
+    - "daily_caffeine_intake (floar) -> daily_caffeine_intake_mg (float)"
+  completed_definitions:
+    - "time_without_toilet now modeled as time_without_toilet_min in bladder_event and longest_time_without_toilet_min in daily_summary"
+    - "max_bladder_capacity now constrained to 150..900 ml"
+    - "artificial_sweetener_use normalized to boolean"
